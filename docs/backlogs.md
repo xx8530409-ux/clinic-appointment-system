@@ -23,7 +23,7 @@
 
 ## ② 資料
 
-- [ ] 設計 appointment-service Entity 與關聯
+- [x] 設計 appointment-service Entity 與關聯
 - [ ] 設計 patient-service Entity 與關聯
 - [ ] 建立各服務 Repository
 - [ ] 加入 Auditing 欄位

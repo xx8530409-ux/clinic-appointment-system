@@ -6,4 +6,5 @@ spring:
     password: ${DB_PASSWORD:appointment_dev_password}
   jpa:
     hibernate:
-      ddl-auto: validate
+      # Docker: create/update tables as needed; never drop data on startup.
+      ddl-auto: update
