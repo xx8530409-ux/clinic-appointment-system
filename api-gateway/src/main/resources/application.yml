@@ -1,0 +1,38 @@
+# Default (local) profile: routes point at localhost service ports.
+# Spring Cloud Gateway 5.x uses the spring.cloud.gateway.server.webflux prefix.
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: appointment-service
+              uri: ${APPOINTMENT_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/v1/departments/**,/api/v1/doctors/**,/api/v1/schedule-slots/**,/api/v1/appointments/**,/api/v1/reception/**
+            - id: patient-service
+              uri: ${PATIENT_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/patients/**
+            - id: health-ai-service
+              uri: ${HEALTH_AI_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/api/v1/health-ai/**
+
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+
+spring.lifecycle:
+  timeout-per-shutdown-phase: 10s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

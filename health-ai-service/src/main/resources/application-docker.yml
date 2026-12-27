@@ -1,0 +1,5 @@
+# Docker profile: no external dependency is contacted in stage 1.
+# Stage 6 will point the Chroma client at http://chroma:8000 here.
+spring:
+  application:
+    name: health-ai-service

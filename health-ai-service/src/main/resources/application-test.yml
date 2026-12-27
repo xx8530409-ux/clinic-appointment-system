@@ -1,0 +1,4 @@
+# Test profile: no external MySQL/RabbitMQ/Chroma/Keycloak is contacted in stage 1.
+spring:
+  application:
+    name: health-ai-service

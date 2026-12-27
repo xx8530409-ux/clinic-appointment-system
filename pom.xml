@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://schema.maven.apache.org/POM/4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.1.1</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>com.clinic</groupId>
+    <artifactId>clinic-system-parent</artifactId>
+    <version>0.0.1-SNAPSHOT</version>
+    <packaging>pom</packaging>
+    <name>clinic-system-parent</name>
+    <description>Clinic Appointment Management System (Maven monorepo)</description>
+
+    <properties>
+        <java.version>21</java.version>
+        <!-- Spring Cloud 2025.1.x targets Spring Boot 4.0.x; compatibility with Boot 4.1.1 is verified by build/run in stage 1 (see docs/PROGRESS.md). -->
+        <spring-cloud.version>2025.1.6</spring-cloud.version>
+    </properties>
+
+    <modules>
+        <module>api-gateway</module>
+        <module>appointment-service</module>
+        <module>patient-service</module>
+        <module>health-ai-service</module>
+    </modules>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-dependencies</artifactId>
+                <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+</project>

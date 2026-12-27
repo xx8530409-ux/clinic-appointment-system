@@ -1,0 +1,4 @@
+# Test profile: context only, no external service is contacted.
+spring:
+  application:
+    name: api-gateway

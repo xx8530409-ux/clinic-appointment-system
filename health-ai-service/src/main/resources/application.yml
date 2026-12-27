@@ -1,0 +1,21 @@
+# Default (local) profile. Stage 1: no relational DB and no Spring AI yet;
+# Chroma connection arrives in stage 6.
+spring:
+  application:
+    name: health-ai-service
+
+server:
+  port: ${SERVER_PORT:8083}
+  shutdown: graceful
+
+spring.lifecycle:
+  timeout-per-shutdown-phase: 10s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

@@ -1,0 +1,31 @@
+# Default (local) profile: expects a local MySQL on localhost.
+# Override DB_URL/DB_USERNAME/DB_PASSWORD via environment (see .env.example).
+# The :- defaults below are local-development placeholders only, not real credentials.
+spring:
+  application:
+    name: appointment-service
+  datasource:
+    # Host port 13306 maps to the MySQL container's 3306 (see compose.yml).
+    url: ${DB_URL:jdbc:mysql://localhost:13306/appointment_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
+    username: ${DB_USERNAME:appointment_user}
+    password: ${DB_PASSWORD:appointment_dev_password}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+server:
+  port: ${SERVER_PORT:8081}
+  shutdown: graceful
+
+spring.lifecycle:
+  timeout-per-shutdown-phase: 10s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

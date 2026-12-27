@@ -1,0 +1,9 @@
+# Docker profile: Compose service names instead of localhost.
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:mysql://mysql:3306/patient_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
+    username: ${DB_USERNAME:patient_user}
+    password: ${DB_PASSWORD:patient_dev_password}
+  jpa:
+    hibernate:
+      ddl-auto: validate
