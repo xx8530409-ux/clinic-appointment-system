@@ -1,7 +1,7 @@
 # 診所預約與看診管理系統（Clinic Appointment Management System）
 
-微服務後端骨架（階段 ①）。目前只有最小可啟動服務與 Actuator health，
-尚未實作業務 API、Keycloak 整合、RabbitMQ 消費或 Spring AI 功能（見 `docs/backlogs.md`）。
+診所預約與看診管理微服務後端。目前已完成第一階段微服務骨架與第二階段資料層，包含科別、醫師、排班、預約、病人與提醒紀錄的資料模型、Repository、測試與種子資料。
+業務 API、Keycloak 整合、RabbitMQ 消費與 Spring AI 功能將於後續階段完成（見 `docs/backlogs.md`）。
 
 ## 系統架構
 
