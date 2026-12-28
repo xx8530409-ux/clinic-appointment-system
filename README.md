@@ -3,6 +3,31 @@
 微服務後端骨架（階段 ①）。目前只有最小可啟動服務與 Actuator health，
 尚未實作業務 API、Keycloak 整合、RabbitMQ 消費或 Spring AI 功能（見 `docs/backlogs.md`）。
 
+## 系統架構
+
+目前狀態：
+
+- 第一階段微服務骨架與第二階段資料層已完成。
+- 實線代表目前已完成的骨架／資料層連接。
+- 虛線代表後續階段才接入的 Keycloak、RabbitMQ、Chroma 與 Spring AI。
+- 業務 API、登入、提醒消費與 AI 功能尚未完成，圖中虛線僅為後續階段的規劃連接，未寫成已完成。
+
+```mermaid
+flowchart LR
+    User[使用者<br/>病人／櫃台／醫師] -->|HTTP| Gateway[API Gateway<br/>:8080]
+    User -.->|登入取得 Token| Keycloak[Keycloak<br/>:8088]
+    Gateway -.->|JWT 驗證| Keycloak
+    Gateway -->|查排班／預約| Appointment[appointment-service<br/>:8081<br/>科別／醫師／排班／預約]
+    Gateway -->|病人／提醒| Patient[patient-service<br/>:8082<br/>病人資料／提醒紀錄]
+    Gateway -->|衛教問答| HealthAI[health-ai-service<br/>:8083<br/>衛教問答／科別建議]
+    Appointment -->|JPA| AppointmentDB[(MySQL<br/>appointment_db)]
+    Patient -->|JPA| PatientDB[(MySQL<br/>patient_db)]
+    Appointment -.->|預約建立／取消事件| RabbitMQ[RabbitMQ<br/>提醒／重試／DLQ]
+    RabbitMQ -.->|消費事件| Patient
+    HealthAI -.->|RAG 檢索| Chroma[(Chroma<br/>衛教文件向量)]
+    HealthAI -.->|Prompt| Model[AI 模型<br/>Spring AI]
+```
+
 ## 前置需求
 
 - JDK 21
