@@ -51,6 +51,30 @@ docker compose up --build -d
 | Chroma | 8000 | 階段 ⑥ 才接入程式 |
 | Keycloak | 8088（容器內 8080） | 階段 ⑤ 才接入程式 |
 
+## 種子資料（local／docker，冪等）
+
+啟動時自動建立明顯示範資料，可重複執行不重複建立（test profile 不執行）：
+
+- appointment-service：3 科別（家醫科`FAMILY`、內科`IM`、皮膚科`DERM`）、每科 1 位示範醫師、共 10 個未來 7 天內的 `OPEN` 排班（含 1 個容量 1 的時段供後續 Demo，`reservedCount` 皆 0、不建立假預約）。排班日期以執行當天相對計算，同日重啟不重複。
+- patient-service：2 位示範病人（`demo-patient-1@example.com`、`demo-patient-2@example.com`，`keycloakSubject` 為空、未綁定帳號）；不建立 ReminderLog。
+
+停用方式：在環境變數設定 `SEED_ENABLED=false` 後再啟動（或 local 執行時加 `--app.seed.enabled=false`）。
+
+### 既有 patient_db 的欄位遷移（phone／birthDate／gender）
+
+`patient.phone`、`patient.birth_date` 已改為 NOT NULL、`gender` 僅剩
+`FEMALE/MALE/NEUTRAL`。Hibernate `update` 不保證收緊既有欄位，既有 Volume
+請啟動 MySQL 後執行可重複的遷移 SQL（先以假資料補缺值、OTHER/UNKNOWN 改
+NEUTRAL，再 ALTER 欄位；不刪除資料）：
+
+```bash
+docker compose up -d mysql
+docker compose exec -T mysql sh -c 'mysql -upatient_user -p"$PATIENT_DB_PASSWORD" patient_db' \
+  < docker/mysql/migration/02-patient-phone-birthdate-gender.sql
+```
+
+（Windows PowerShell 可用 `Get-Content docker/mysql/migration/02-patient-phone-birthdate-gender.sql | docker compose exec -T mysql sh -c 'mysql -upatient_user -p"$PATIENT_DB_PASSWORD" patient_db'`。）
+
 ## 停止
 
 ```bash

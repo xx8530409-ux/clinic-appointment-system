@@ -12,7 +12,14 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: validate
+      # Local/Docker: create missing tables and add missing columns on startup.
+      # Never drop data on startup (no create-drop outside the test profile).
+      ddl-auto: update
+
+# Demo seed data (see README). Set SEED_ENABLED=false to disable.
+app:
+  seed:
+    enabled: ${SEED_ENABLED:true}
 
 server:
   port: ${SERVER_PORT:8082}

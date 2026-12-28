@@ -1,4 +1,7 @@
 # Test profile: in-memory H2 only, no external MySQL/RabbitMQ/Chroma/Keycloak.
+app:
+  seed:
+    enabled: false
 spring:
   datasource:
     url: jdbc:h2:mem:patient_db;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE

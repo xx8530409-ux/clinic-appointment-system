@@ -2,6 +2,7 @@ package com.clinic.appointment.repository;
 
 import com.clinic.appointment.domain.ScheduleSlot;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,6 +19,9 @@ public interface ScheduleSlotRepository extends JpaRepository<ScheduleSlot, Long
     @Override
     @EntityGraph(attributePaths = {"doctor", "doctor.department"})
     Optional<ScheduleSlot> findById(Long id);
+
+    /** Natural-key existence check used by the idempotent demo seed. */
+    boolean existsByDoctorIdAndSlotDateAndStartTime(Long doctorId, LocalDate slotDate, LocalTime startTime);
 
     @EntityGraph(attributePaths = {"doctor", "doctor.department"})
     Page<ScheduleSlot> findByDoctor_Department_IdAndDoctor_IdAndSlotDate(

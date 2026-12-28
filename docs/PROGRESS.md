@@ -63,6 +63,34 @@
 - 種子資料。
 - `docs/backlogs.md` 階段 ② 其餘項目因混含 patient／種子資料，尚未勾選（僅「appointment-service Entity 與關聯」已完成勾選）。
 
+## 階段 ②B patient-service 資料層與種子資料 — 已完成並驗證（2026-12-28）
+
+### 已完成（第二階段全部完成）
+
+- patient-service JPA：Auditing 基底（createdAt/updatedAt）＋`@EnableJpaAuditing`；local/docker DDL `update`、test `create-drop`（H2）；新增 Boot 4.1.1 `spring-boot-starter-data-jpa-test`（test scope）。
+- Entity 與資料表：`Patient`（patient；keycloakSubject 唯一可空、email 可空且刻意不唯一——身分鍵為 keycloakSubject、未綁定帳號者 email 未驗證，`findByEmail` 回傳清單、Gender Enum、active、@Version，無身分證字號／病歷／診斷／用藥欄位）、`ReminderLog`（reminder_log；ManyToOne Patient LAZY、appointmentId 純識別碼、eventId 唯一供冪等、ReminderType/ReminderStatus Enum、scheduledAt/sentAt/message/retryCount（≥0）/failureReason）。無 cascade delete。
+- Repository：`PatientRepository`（依 keycloakSubject、依 email 清單、啟用中分頁）、`ReminderLogRepository`（依 eventId、依 patientId 分頁、依 appointmentId＋scheduledAt 升序）。
+- 種子資料（冪等，`@Profile("!test")` ＋ `app.seed.enabled`／`SEED_ENABLED` 開關，啟用／停用見 README）：
+  - appointment：3 科別（FAMILY 家醫科／IM 內科／DERM 皮膚科，依 code 找或建）、每科 1 位示範醫師、共 10 個排班（執行當天相對 +1~+7 天、OPEN、reservedCount=0，含 1 個容量 1 時段供後續併發 Demo，無假預約，依醫師＋日期＋開始時間自然鍵避免重複）。
+  - patient：2 位示範病人（example.com 信箱，依 email 找或建，keycloakSubject 留空）；不建立 ReminderLog 假事件。
+- 未做：Controller／DTO／Service 業務流程、Keycloak、RabbitMQ、Spring AI（皆屬後續階段）。
+
+### 已驗證
+
+- `mvn test`：BUILD SUCCESS，共 19 測試（appointment 9、patient 8、gateway 1、health-ai 1；含兩邊 `@DataJpaTest` 關聯／Auditing／唯一限制／分頁排序與種子執行兩次不重複測試，全 H2）。
+- `docker compose up --build -d`：8 容器全 healthy，Gateway 與三個業務服務 health 均 `UP`。
+- `patient_db`：`patient`、`reminder_log` 已建立；種子數量 patients=2（示範病人 2、reminder_log=0）、departments=3、doctors=3、slots=10（OPEN 且 reservedCount=0、最小容量 1、日期為當天 +1~+7 天）。
+- 重啟 appointment-service 與 patient-service 後數量不變（3／3／10、病人 2），冪等確認。
+- 驗證後已 `docker compose down`（保留 Volume，未 `-v`）。`docs/backlogs.md` 第二階段項目全數勾選。
+
+### 設計更正：Patient phone／birthDate／gender（第二階段 B 後）
+
+- `Patient.phone`：`@NotBlank` ＋資料庫 NOT NULL（聯絡與提醒需要）；`Patient.birthDate`：`@NotNull` ＋資料庫 NOT NULL（由生日算年紀，不新增 age 欄位）；`Gender` 只保留 `FEMALE`、`MALE`、`NEUTRAL`（移除 OTHER、UNKNOWN），引用僅在該 Enum 本身。
+- 既有資料表處理（未刪 Volume、未 down -v）：檢查時 `phone`／`birth_date` 為可空、`gender` 為含 OTHER/UNKNOWN 的 enum，但 2 位示範病人電話與生日皆完整、gender 為 FEMALE/MALE。新增可重複遷移 `docker/mysql/migration/02-patient-phone-birthdate-gender.sql`（補假資料→OTHER/UNKNOWN 改 NEUTRAL→ALTER 為 NOT NULL 與 enum 三值），已在既有 Volume 執行；執行後兩欄 IS_NULLABLE=NO、gender enum 為三值。
+- `ReminderLog.failureReason` 語意確認正確（提醒送出失敗原因，如逾時、聯絡資料格式錯誤、重試用完），已補欄位註解；預約已滿不建立 ReminderLog。
+- 測試：新增空白 phone 與 null birthDate 不可儲存、Gender 三值斷言，種子測試補電話／生日／gender 斷言。`mvn test` BUILD SUCCESS 共 22 測試；`docker compose up --build -d` 8 容器 healthy、Gateway 與三服務 health 均 UP；`patient_db` 兩表存在、示範病人無缺值；重啟兩服務後數量仍 dept=3／doctors=3／slots=10／patients=2／reminder_log=0。驗證後已 `docker compose down`（保留 Volume）。
+- `docs/backlogs.md` 第二階段維持已完成，第三階段未勾選、未開始。
+
 ### 下一步
 
-第二階段 B（patient-service 資料層）。開始前請先確認並 Git commit 第二階段 A 成果。
+第三階段（業務 API）。開始前請先確認並 Git commit 第二階段成果（含本次設計更正）。

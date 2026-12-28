@@ -24,11 +24,11 @@
 ## ② 資料
 
 - [x] 設計 appointment-service Entity 與關聯
-- [ ] 設計 patient-service Entity 與關聯
-- [ ] 建立各服務 Repository
-- [ ] 加入 Auditing 欄位
-- [ ] 建立 MySQL schema 與種子資料
-- [ ] 完成 Repository、關聯與分頁排序測試
+- [x] 設計 patient-service Entity 與關聯
+- [x] 建立各服務 Repository
+- [x] 加入 Auditing 欄位
+- [x] 建立 MySQL schema 與種子資料
+- [x] 完成 Repository、關聯與分頁排序測試
 
 **驗收：** 資料關聯正確，Repository 測試通過，服務可連接各自 schema。
 

@@ -23,6 +23,11 @@ server:
 spring.lifecycle:
   timeout-per-shutdown-phase: 10s
 
+# Demo seed data (see README). Set SEED_ENABLED=false to disable.
+app:
+  seed:
+    enabled: ${SEED_ENABLED:true}
+
 management:
   endpoints:
     web:
