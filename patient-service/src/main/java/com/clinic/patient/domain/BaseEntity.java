@@ -10,7 +10,7 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 /** Shared auditing fields for patient-service entities. */
 @MappedSuperclass
-@EntityListeners(AuditingEntityListener.class)
+@EntityListeners(AuditingEntityListener.class)                 //把每個 Entity 都會用到的共同欄位抽出來，讓大家繼承不用每個檔案重複寫，幫每個Entity自動記錄建立與修改時間
 public abstract class BaseEntity {
 
     @CreatedDate

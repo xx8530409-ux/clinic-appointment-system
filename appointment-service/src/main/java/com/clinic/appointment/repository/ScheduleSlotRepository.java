@@ -17,7 +17,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface ScheduleSlotRepository extends JpaRepository<ScheduleSlot, Long> {
 
     @Override
-    @EntityGraph(attributePaths = {"doctor", "doctor.department"})
+    @EntityGraph(attributePaths = {"doctor", "doctor.department"}) // 避免N+1
     Optional<ScheduleSlot> findById(Long id);
 
     /** Natural-key existence check used by the idempotent demo seed. */

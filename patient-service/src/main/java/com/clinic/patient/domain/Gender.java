@@ -3,5 +3,5 @@ package com.clinic.patient.domain;
 public enum Gender {
     FEMALE,
     MALE,
-    NEUTRAL
+    NEUTRAL // 中性
 }

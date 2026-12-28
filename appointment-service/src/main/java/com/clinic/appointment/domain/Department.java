@@ -18,17 +18,17 @@ public class Department extends BaseEntity {
 
     @NotBlank
     @Column(name = "code", nullable = false, unique = true, length = 50)
-    private String code;
+    private String code; // 科別代碼，例如 IM、FM，不能重複
 
     @NotBlank
     @Column(name = "name", nullable = false, length = 100)
     private String name;
 
     @Column(name = "description", length = 500)
-    private String description;
+    private String description; //科別說明，可以不填
 
     @Column(name = "active", nullable = false)
-    private boolean active;
+    private boolean active; //目前是否開放。停用科別時不用直接刪掉資料，把它改成 false 就好
 
     protected Department() {
     }

@@ -15,7 +15,7 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "appointment_history")
-public class AppointmentHistory extends BaseEntity {
+public class AppointmentHistory extends BaseEntity {  // 狀態變更紀錄
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -28,21 +28,21 @@ public class AppointmentHistory extends BaseEntity {
     /** Null for the first history row, when the appointment is initially booked. */
     @Enumerated(EnumType.STRING)
     @Column(name = "from_status", length = 20)
-    private AppointmentStatus fromStatus;
+    private AppointmentStatus fromStatus; // 原本狀態。第一次建立預約時沒有前一狀態，所以可以是空的
 
     @Enumerated(EnumType.STRING)
     @Column(name = "to_status", nullable = false, length = 20)
-    private AppointmentStatus toStatus;
+    private AppointmentStatus toStatus; // 目前狀態，寫在AppointmentStatus，在Appointment也有寫
 
     /** Operator identifier or role description, e.g. PATIENT:1001 or RECEPTIONIST. */
     @Column(name = "changed_by", nullable = false, length = 255)
-    private String changedBy;
+    private String changedBy; // 誰改的，例如病人本人、櫃台人員
 
     @Column(name = "reason", length = 500)
-    private String reason;
+    private String reason; // 變更原因，可以不填
 
     @Column(name = "changed_at", nullable = false)
-    private LocalDateTime changedAt;
+    private LocalDateTime changedAt; // 什麼時候變更
 
     protected AppointmentHistory() {
     }

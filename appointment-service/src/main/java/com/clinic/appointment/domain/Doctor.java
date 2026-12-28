@@ -28,10 +28,10 @@ public class Doctor extends BaseEntity {
     private String name;
 
     @Column(name = "title", length = 100)
-    private String title;
+    private String title; //職稱，例如主治醫師、院長，可以不填
 
     @Column(name = "active", nullable = false)
-    private boolean active;
+    private boolean active; //目前是否還在看診。醫師離職時改成 false，過去的預約紀錄仍然保留
 
     protected Doctor() {
     }

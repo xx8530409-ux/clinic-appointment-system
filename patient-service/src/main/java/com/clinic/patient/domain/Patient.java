@@ -24,7 +24,7 @@ public class Patient extends BaseEntity {
 
     /** Keycloak Token {@code sub}; null until the patient links an account. Unique when present. */
     @Column(name = "keycloak_subject", unique = true, length = 255)
-    private String keycloakSubject;
+    private String keycloakSubject; // 登入帳號的身分編號，也就是之後 Keycloak Token 裡的 sub
 
     @NotBlank
     @Column(name = "name", nullable = false, length = 100)
@@ -46,18 +46,18 @@ public class Patient extends BaseEntity {
     /** Required so age can be derived from the birth date (age itself is not stored). */
     @NotNull
     @Column(name = "birth_date", nullable = false)
-    private LocalDate birthDate;
+    private LocalDate birthDate; // 年齡由生日即時計算
 
     @Enumerated(EnumType.STRING)
     @Column(name = "gender", nullable = false, length = 20)
     private Gender gender;
 
     @Column(name = "active", nullable = false)
-    private boolean active;
+    private boolean active; // 病人資料目前是否啟用。停用時改成false，不要直接刪，因過去的提醒紀錄還要保留
 
     @Version
     @Column(name = "version")
-    private Long version;
+    private Long version; //避免兩個人同時修改同一位病人資料時互相覆蓋
 
     protected Patient() {
     }

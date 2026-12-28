@@ -8,6 +8,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface AppointmentRepository extends JpaRepository<Appointment, Long> {
 
-    @EntityGraph(attributePaths = "scheduleSlot")
+    @EntityGraph(attributePaths = "scheduleSlot")  // 避免N+1
     Page<Appointment> findByPatientId(Long patientId, Pageable pageable);
 }

@@ -42,19 +42,19 @@ public class ScheduleSlot extends BaseEntity {
     @Column(name = "end_time", nullable = false)
     private LocalTime endTime;
 
-    @Min(0)
+    @Min(0) // 不能為負
     @Column(name = "capacity", nullable = false)
-    private int capacity;
+    private int capacity; //這個時段最多收幾位病人
 
-    @Min(0)
+    @Min(0) // 不能為負
     @Column(name = "reserved_count", nullable = false)
-    private int reservedCount;
+    private int reservedCount;//目前已經預約幾位
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     private ScheduleSlotStatus status;
 
-    @Version
+    @Version //樂觀鎖 - 之後處理「最後一個名額被兩個人同時搶」時使用
     @Column(name = "version")
     private Long version;
 

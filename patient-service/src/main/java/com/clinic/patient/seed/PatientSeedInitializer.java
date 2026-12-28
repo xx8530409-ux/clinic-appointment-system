@@ -32,7 +32,8 @@ public class PatientSeedInitializer implements ApplicationRunner {
         seed();
     }
 
-    public void seed() {
+    public void seed() { // 系統第一次啟動時，自動放進資料庫的初始示範資料，這些不是真實病人資料，只是讓測試和Demo 時一啟動就有資料可以用
+
         findOrCreateDemoPatient("示範病人甲", "0900-000-001", "demo-patient-1@example.com",
                 LocalDate.of(1990, 1, 1), Gender.FEMALE);
         findOrCreateDemoPatient("示範病人乙", "0900-000-002", "demo-patient-2@example.com",

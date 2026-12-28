@@ -26,7 +26,7 @@ public class Appointment extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "schedule_slot_id", nullable = false)
-    private ScheduleSlot scheduleSlot;
+    private ScheduleSlot scheduleSlot; //預約的是哪一個排班時段
 
     /** Cross-service identifier only; deliberately no foreign key to patient-service. */
     @Column(name = "patient_id", nullable = false)
@@ -34,10 +34,10 @@ public class Appointment extends BaseEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
-    private AppointmentStatus status;
+    private AppointmentStatus status; //目前狀態，寫在AppointmentStatus
 
     @Column(name = "department_name_snapshot", nullable = false, length = 100)
-    private String departmentNameSnapshot;
+    private String departmentNameSnapshot; // 快照，預約成立當下把科別、醫師、日期、時間抄一份保存
 
     @Column(name = "doctor_name_snapshot", nullable = false, length = 100)
     private String doctorNameSnapshot;
@@ -52,13 +52,13 @@ public class Appointment extends BaseEntity {
     private LocalTime endTimeSnapshot;
 
     @Column(name = "booked_at", nullable = false)
-    private LocalDateTime bookedAt;
+    private LocalDateTime bookedAt; // 什麼時候完成預約
 
     @Column(name = "cancelled_at")
-    private LocalDateTime cancelledAt;
+    private LocalDateTime cancelledAt; // 什麼時候取消；沒有取消就是空的
 
     @Version
-    @Column(name = "version")
+    @Column(name = "version") // 避免兩個人同時修改同一筆預約時互相覆蓋
     private Long version;
 
     protected Appointment() {
