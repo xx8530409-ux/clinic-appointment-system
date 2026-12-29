@@ -12,4 +12,6 @@ RUN addgroup -S clinic && adduser -S clinic -G clinic
 COPY --from=build /build/appointment-service/target/*.jar app.jar
 USER clinic
 EXPOSE 8081
-ENTRYPOINT ["java", "-jar", "/app/app.jar"]
+# Pin the clinic timezone so LocalDate.now() ("today" for schedule queries and seed dates)
+# matches Taiwan local time instead of the container's default UTC.
+ENTRYPOINT ["java", "-Duser.timezone=Asia/Taipei", "-jar", "/app/app.jar"]

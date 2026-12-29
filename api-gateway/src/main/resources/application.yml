@@ -12,6 +12,12 @@ spring:
               uri: ${APPOINTMENT_SERVICE_URL:http://localhost:8081}
               predicates:
                 - Path=/api/v1/departments/**,/api/v1/doctors/**,/api/v1/schedule-slots/**,/api/v1/appointments/**,/api/v1/reception/**
+            # Stage 3A: appointment-service is the only service with SpringDoc so far,
+            # so its Swagger UI / api-docs are exposed through the gateway as well.
+            - id: appointment-service-docs
+              uri: ${APPOINTMENT_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/v3/api-docs/**,/swagger-ui/**,/swagger-ui.html
             - id: patient-service
               uri: ${PATIENT_SERVICE_URL:http://localhost:8082}
               predicates:

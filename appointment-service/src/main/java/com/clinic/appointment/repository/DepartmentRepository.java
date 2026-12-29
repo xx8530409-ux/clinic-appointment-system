@@ -10,4 +10,7 @@ public interface DepartmentRepository extends JpaRepository<Department, Long> {
     Optional<Department> findByCode(String code);
 
     List<Department> findByActiveTrue();
+
+    /** Active departments in stable id-ascending order (query API contract). */
+    List<Department> findByActiveTrueOrderByIdAsc();
 }

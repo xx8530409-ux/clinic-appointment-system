@@ -1,20 +1,20 @@
 # 診所預約與看診管理系統（Clinic Appointment Management System）
 
-診所預約與看診管理微服務後端。目前已完成第一階段微服務骨架與第二階段資料層，包含科別、醫師、排班、預約、病人與提醒紀錄的資料模型、Repository、測試與種子資料。
-業務 API、Keycloak 整合、RabbitMQ 消費與 Spring AI 功能將於後續階段完成（見 `docs/backlogs.md`）。
+診所預約與看診管理微服務後端。目前已完成第一階段微服務骨架、第二階段資料層，以及第三階段 A 的唯讀查詢 API（科別、醫師、排班清單與單一排班，含統一回應、DTO 與 Swagger UI），包含科別、醫師、排班、預約、病人與提醒紀錄的資料模型、Repository、測試與種子資料。
+掛號／取消／報到／完成等寫入業務 API（第三階段 B）、Keycloak 整合、RabbitMQ 消費與 Spring AI 功能將於後續階段完成（見 `docs/backlogs.md`）。
 
 ## 系統架構
 
 目前狀態：
 
-- 第一階段微服務骨架與第二階段資料層已完成。
-- 實線代表目前已完成的骨架／資料層連接。
+- 第一階段微服務骨架、第二階段資料層與第三階段 A 查詢 API 已完成。
+- 實線代表目前已完成的骨架／資料層／查詢 API 連接。
 - 虛線代表後續階段才接入的 Keycloak、RabbitMQ、Chroma 與 Spring AI。
-- 業務 API、登入、提醒消費與 AI 功能尚未完成，圖中虛線僅為後續階段的規劃連接，未寫成已完成。
+- 掛號等寫入業務 API、登入、提醒消費與 AI 功能尚未完成，圖中虛線僅為後續階段的規劃連接，未寫成已完成。
 
 ```mermaid
 flowchart LR
-    User[使用者<br/>病人／櫃台／醫師] -->|HTTP| Gateway[API Gateway<br/>:8080]
+    User[使用者<br/>病人／櫃台／醫師] -->|HTTP| Gateway[API Gateway<br/>:18080]
     User -.->|登入取得 Token| Keycloak[Keycloak<br/>:8088]
     Gateway -.->|JWT 驗證| Keycloak
     Gateway -->|查排班／預約| Appointment[appointment-service<br/>:8081<br/>科別／醫師／排班／預約]
@@ -67,7 +67,7 @@ docker compose up --build -d
 
 | 服務 | Host Port | 健康檢查 |
 |---|---|---|
-| API Gateway | 8080 | `curl http://localhost:8080/actuator/health` |
+| API Gateway | 18080（容器內 8080） | `curl http://localhost:18080/actuator/health` |
 | appointment-service（科別／醫師／排班／預約） | 8081 | `curl http://localhost:8081/actuator/health` |
 | patient-service | 8082 | `curl http://localhost:8082/actuator/health` |
 | health-ai-service | 8083 | `curl http://localhost:8083/actuator/health` |
@@ -76,11 +76,22 @@ docker compose up --build -d
 | Chroma | 8000 | 階段 ⑥ 才接入程式 |
 | Keycloak | 8088（容器內 8080） | 階段 ⑤ 才接入程式 |
 
+## 查詢 API（第三階段 A，已完成）
+
+唯讀端點（統一回應格式，錯誤含錯誤碼）：
+
+- `GET /api/v1/departments`：僅啟用中科別。
+- `GET /api/v1/doctors?departmentId=`：醫師清單，可依科別篩選。
+- `GET /api/v1/schedule-slots?departmentId=&doctorId=&date=&page=&size=&sort=`：今天以後 `OPEN` 排班分頁清單，含剩餘名額。
+- `GET /api/v1/schedule-slots/{id}`：單一排班時段。
+
+Swagger UI：appointment-service 直連 `http://localhost:8081/swagger-ui.html`，或經 API Gateway `http://localhost:18080/swagger-ui.html`。本機 8080 由課程既有的 Keycloak 容器使用，因此本專案 Gateway 預設對外埠為 18080（容器內仍為 8080），可在 `.env` 以 `API_GATEWAY_PORT` 調整。
+
 ## 種子資料（local／docker，冪等）
 
 啟動時自動建立明顯示範資料，可重複執行不重複建立（test profile 不執行）：
 
-- appointment-service：3 科別（家醫科`FAMILY`、內科`IM`、皮膚科`DERM`）、每科 1 位示範醫師、共 10 個未來 7 天內的 `OPEN` 排班（含 1 個容量 1 的時段供後續 Demo，`reservedCount` 皆 0、不建立假預約）。排班日期以執行當天相對計算，同日重啟不重複。
+- appointment-service：3 科別（家醫科`FAMILY`、內科`IM`、皮膚科`DERM`）、每科 1 位示範醫師、共 10 個未來 7 天內的 `OPEN` 排班（含 1 個容量 1 的時段供後續 Demo，`reservedCount` 皆 0、不建立假預約）。排班日期以執行當天（Asia/Taipei）相對計算；若已有任何未來 `OPEN` 排班，種子整批略過排班建立，跨天重啟不會累積。
 - patient-service：2 位示範病人（`demo-patient-1@example.com`、`demo-patient-2@example.com`，`keycloakSubject` 為空、未綁定帳號）；不建立 ReminderLog。
 
 停用方式：在環境變數設定 `SEED_ENABLED=false` 後再啟動（或 local 執行時加 `--app.seed.enabled=false`）。

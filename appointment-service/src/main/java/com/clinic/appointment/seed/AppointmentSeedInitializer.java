@@ -7,7 +7,9 @@ import com.clinic.appointment.domain.ScheduleSlotStatus;
 import com.clinic.appointment.repository.DepartmentRepository;
 import com.clinic.appointment.repository.DoctorRepository;
 import com.clinic.appointment.repository.ScheduleSlotRepository;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -18,7 +20,10 @@ import org.springframework.stereotype.Component;
 /**
  * Idempotent demo seed: departments are keyed by fixed code, doctors by
  * department+name, and slots by the unique doctor+date+startTime natural key.
- * Re-running (same day) creates nothing twice. Slot dates are relative to today.
+ * Slots are seeded only when no future OPEN slot exists at all (clinic clock):
+ * once any future OPEN demo slot is present, the whole batch is skipped, so
+ * restarts on later days never accumulate extra slots. When none exists
+ * (empty DB, or only past/CLOSED slots), exactly 10 future OPEN slots are created.
  * Disabled in the test profile and when app.seed.enabled=false (SEED_ENABLED).
  */
 @Component
@@ -29,13 +34,16 @@ public class AppointmentSeedInitializer implements ApplicationRunner {
     private final DepartmentRepository departmentRepository;
     private final DoctorRepository doctorRepository;
     private final ScheduleSlotRepository scheduleSlotRepository;
+    private final Clock clock;
 
     public AppointmentSeedInitializer(DepartmentRepository departmentRepository,
                                       DoctorRepository doctorRepository,
-                                      ScheduleSlotRepository scheduleSlotRepository) {
+                                      ScheduleSlotRepository scheduleSlotRepository,
+                                      Clock clock) {
         this.departmentRepository = departmentRepository;
         this.doctorRepository = doctorRepository;
         this.scheduleSlotRepository = scheduleSlotRepository;
+        this.clock = clock;
     }
 
     @Override
@@ -44,7 +52,8 @@ public class AppointmentSeedInitializer implements ApplicationRunner {
     }
 
     public void seed() {
-        LocalDate today = LocalDate.now();
+        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDate today = now.toLocalDate();
 
         Department familyMedicine = findOrCreateDepartment("FAMILY", "家醫科", "Family medicine (demo seed)");
         Department internalMedicine = findOrCreateDepartment("IM", "內科", "Internal medicine (demo seed)");
@@ -53,6 +62,12 @@ public class AppointmentSeedInitializer implements ApplicationRunner {
         Doctor familyDoctor = findOrCreateDoctor(familyMedicine, "Demo Dr. Lin", "Family Physician");
         Doctor internalDoctor = findOrCreateDoctor(internalMedicine, "Demo Dr. Wang", "Internist");
         Doctor dermatologyDoctor = findOrCreateDoctor(dermatology, "Demo Dr. Chen", "Dermatologist");
+
+        if (scheduleSlotRepository.countFutureOpenSlots(
+                ScheduleSlotStatus.OPEN, today, now.toLocalTime()) > 0) {
+            // Future OPEN demo slots already exist: skip the whole batch (no cross-day accumulation).
+            return;
+        }
 
         // One deliberately small slot (capacity 1) for a later concurrency demo; no fake appointments.
         findOrCreateSlot(familyDoctor, today.plusDays(1), LocalTime.of(9, 0), 1);

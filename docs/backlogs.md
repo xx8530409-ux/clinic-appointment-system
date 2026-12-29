@@ -34,7 +34,7 @@
 
 ## ③ 業務
 
-- [ ] 查科別、醫師與排班 API
+- [x] 查科別、醫師與排班 API（第三階段 A，唯讀查詢）
 - [ ] 櫃台建立與調整排班 API
 - [ ] 病人掛號 API
 - [ ] 病人查自己的預約 API
@@ -43,9 +43,9 @@
 - [ ] 醫師完成看診 API
 - [ ] 醫師查自己的診次、櫃台查當日報到清單
 - [ ] 狀態機與非法轉移錯誤處理
-- [ ] DTO、Bean Validation、統一回應與全域例外處理
-- [ ] SpringDoc / Swagger UI
-- [ ] Service 與 MockMvc 測試
+- [x] DTO、Bean Validation、統一回應與全域例外處理（查詢範圍；寫入 DTO 與 `@Valid` 於第三階段 B）
+- [x] SpringDoc / Swagger UI（第三階段 A：appointment-service 查詢端點）
+- [x] Service 與 MockMvc 測試（第三階段 A 查詢範圍）
 
 **驗收：** 查排班 → 掛號 → 報到 → 完成，以及取消流程都能跑通。
 

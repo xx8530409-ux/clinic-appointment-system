@@ -9,6 +9,10 @@ spring:
               uri: ${APPOINTMENT_SERVICE_URL:http://appointment-service:8081}
               predicates:
                 - Path=/api/v1/departments/**,/api/v1/doctors/**,/api/v1/schedule-slots/**,/api/v1/appointments/**,/api/v1/reception/**
+            - id: appointment-service-docs
+              uri: ${APPOINTMENT_SERVICE_URL:http://appointment-service:8081}
+              predicates:
+                - Path=/v3/api-docs/**,/swagger-ui/**,/swagger-ui.html
             - id: patient-service
               uri: ${PATIENT_SERVICE_URL:http://patient-service:8082}
               predicates:

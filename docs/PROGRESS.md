@@ -94,3 +94,38 @@
 ### 下一步
 
 第三階段（業務 API）。開始前請先確認並 Git commit 第二階段成果（含本次設計更正）。
+
+## 階段 ③A 查詢 API（科別、醫師、排班）— 已完成並驗證（2026-12-30）
+
+### 已完成（僅 appointment-service 查詢面 + Gateway 文件路由）
+
+- 統一回應 `ApiResponse`（success／code／message／data／page；分頁 metadata 含 page、size、totalElements、totalPages）與全域例外處理：查無資料 404（DEPARTMENT_NOT_FOUND／DOCTOR_NOT_FOUND／SCHEDULE_SLOT_NOT_FOUND）、參數錯誤 400（INVALID_PARAMETER／INVALID_SORT）、未預期錯誤 500（INTERNAL_ERROR，不回 stack trace／SQL／設定，僅伺服器端 log）。
+- DTO（不回傳 Entity）：`DepartmentResponse`、`DoctorResponse`、`ScheduleSlotResponse`；`remainingCount = max(0, capacity − reservedCount)`，異常（reservedCount > capacity）時回 0 並在 Service 以 WARN log 標示，不修正資料庫（本次種子資料無此異常，僅單元測試覆蓋）。
+- 端點（皆 `/api/v1`，經 Gateway）：`GET /departments`（active、依 id 升序、空回空清單）、`GET /doctors?departmentId=`（可選；不存在 404、存在無醫師回空、帶科別資訊）、`GET /schedule-slots?departmentId=&doctorId=&date=&page=&size=&sort=`（預設今天含以後 OPEN；過去 date 回空清單；科別／醫師不存在 404；科別與醫師不匹配回空清單；page 從 0、size 預設 20 最大 100，超範圍 400 不靜默修正；排序白名單 slotDate／startTime／endTime／capacity／id，格式 `field[,asc\|desc]`、多欄位 `;`、自動補 id 升序 tiebreaker）、`GET /schedule-slots/{id}`（不存在 404）。
+- 分層：Controller 只綁參數，規則在 `AppointmentQueryService`（`@Transactional(readOnly=true)`），Repository 只存取。N+1：醫師查詢 EntityGraph 帶 department；排班清單 `searchOpenSlots` 以 JOIN FETCH doctor＋department（many-to-one 不增列）＋獨立 countQuery，單筆沿用既有 EntityGraph `findById`。
+- SpringDoc 3.1.1（以 Spring Boot 4.1.0 建置、與 4.1.1 同屬 4.1 線，已建置／測試／啟動驗證，非降版）加入 appointment-service；三組端點含 summary／參數／回應說明；Gateway 新增 appointment-service-docs 路由轉送 `/v3/api-docs/**`、`/swagger-ui/**`。Boot 4.1.1 另需 `spring-boot-starter-webmvc-test`（test scope，同 data-jpa-test 模式）才有 `@WebMvcTest`／`@AutoConfigureMockMvc`。
+- 時區修正：容器預設 UTC 與台灣時間在凌晨差一天（「今天」判斷錯誤），appointment-service Dockerfile ENTRYPOINT 加 `-Duser.timezone=Asia/Taipei`。
+- 未做：掛號、取消、報到、完成、排班建立／修改、病人 API、Keycloak、RabbitMQ、Spring AI（第三階段 B 之後）。查詢 API 不修改 reservedCount 或任何資料。本階段無寫入端點，故無 `@Valid` request body；驗證 starter 與例外處理已就緒供第三階段 B 使用。
+
+### 已驗證
+
+- `mvn test`：BUILD SUCCESS，共 53 測試（appointment 40：Service 16、MockMvc 10、Repository 查詢 4、OpenAPI 1、既有 9；patient 11、gateway 1、health-ai 1），全 H2／mock，不依賴外部服務。
+- `docker compose up --build -d`：8 容器 healthy；Gateway 與三個業務服務 health 均 `UP`。（埠與種子累積問題已於下方 commit 前修正更正。）
+- 經 Gateway 實際呼叫：departments=3、doctors=3、`doctors?departmentId=1` 僅回該科醫師；排班總數當時為 27（跨多日種子累積，已於下方修正清理為 10），範例 slot id=11（capacity=1、reservedCount=0、remainingCount=1）；dept=1&doctor=3 不匹配回空清單；過去 date 回空；未知科別／排班回 404 與正確錯誤碼；page=-1、不支援 sort 回 400。
+- Swagger UI：直連 `http://localhost:8081/swagger-ui.html` 與經 Gateway `http://localhost:18080/swagger-ui.html` 均可開啟且 api-docs／UI 資源載入正常，四個查詢端點可操作。
+- 驗證後已 `docker compose down`（保留 Volume，未 `-v`）。`docs/backlogs.md` 僅勾選第三階段 A 查詢相關項目，第三階段 B 項目未誤勾。
+
+### 第三階段 A commit 前修正（2026-12-30，尚未 commit／push）
+
+- **Gateway 預設對外埠固定 18080**：本機 8080 是課程既有 Keycloak 容器（`quay.io/keycloak/keycloak:26.8.2`，`0.0.0.0:8080->8080`，未更動）；先前對 8080 的誤判已更正，回應 `/admin/` 導向即其 Admin Console。`compose.yml` 改 `${API_GATEWAY_PORT:-18080}:8080`、`.env.example` 與本機 `.env`（gitignored）同步改 18080；Gateway 容器內仍 8080，clinic 專案 Keycloak 對外 8088、三業務服務 8081/8082/8083、MySQL 13306 不變。README 架構圖與 port 表、Swagger 網址同步為 `localhost:18080`。
+- **查詢規則補齊**：醫師未指定科別時只回 doctor.active 且 department.active；指定科別不存在或停用回 404 `DEPARTMENT_NOT_FOUND`。排班清單只回 OPEN、醫師與科別皆啟用、且開始日期時間在 Asia/Taipei 現在之後（今天只回 startTime 晚於現在；明確過去 date 回空）；指定停用科別／不存在或停用醫師回對應 404；不匹配回空；分頁 totalElements 與篩選後結果一致（countQuery 同步新條件）。單筆排班詳情維持可查（過去/CLOSED 不改 404）。
+- **Clock**：`AppointmentQueryService` 與種子注入 `Clock`（`ClockConfig` 提供 Asia/Taipei 系統時鐘），不再依賴 JVM 預設時區；Dockerfile 的 `-Duser.timezone=Asia/Taipei` 保留。測試全用固定 Clock。後續 patient-service、health-ai-service 也應統一 Asia/Taipei 時區策略（本次不擴大修改其業務程式）。
+- **種子不累積**：種子先以 clinic 現在時間查 `countFutureOpenSlots`，已有任何未來 OPEN 排班即整批略過排班建立；沒有（空庫或只有過去/CLOSED）才建立恰好 10 筆未來 OPEN（reservedCount 皆 0、含 1 筆 capacity=1）。科別／醫師自然鍵冪等不變。
+- **現有資料清理（已核准條件下執行）**：`docker compose down`（保留 Volume、未 `-v`，未動課程 Keycloak）→ 只啟本專案 MySQL 查詢：清理前 schedule_slot=30、appointment=0、appointment_history=0、reserved_count≠0 為 0，條件成立才 `DELETE FROM schedule_slot`（department=3、doctor=3 未刪）；完整 Compose 啟動後新種子建立 10 筆，重啟 appointment-service 後仍為 10 筆（API `totalElements=10`、DB count=10）。
+- **驗證**：`mvn test` BUILD SUCCESS 共 61 測試（appointment 48、patient 11、gateway 1、health-ai 1）；不加環境變數覆寫直接 `docker compose up --build -d` 即在 18080 啟動，8 容器 healthy、Gateway 與三服務 health UP（課程 Keycloak 仍在 8080、Up 6 小時未受影響）；經 Gateway departments=3、doctors=3、指定科別僅回該科、slots `size=20` 恰 10 筆皆未來 OPEN（第一筆 capacity=1、remainingCount=1）、不匹配與過去日期空清單、未知科別／醫師正確 404；Gateway 與直連 Swagger 皆可開啟；驗證後 `docker compose down` 保留 Volume。
+
+- **Swagger Execute server URL 修正**：先前 `OpenApiConfig` 未設 servers，SpringDoc 會依請求推導絕對 server URL；經 Gateway 開啟時推導出 Docker 內部主機 `http://appointment-service:8081`，瀏覽器 Execute 無法解析（Failed to fetch）。已在 OpenAPI 明確設定相對 server `/`，Swagger UI 以目前頁面來源組成請求：經 Gateway（18080）呼叫 `http://localhost:18080/api/v1/...`、直連呼叫 `http://localhost:8081/api/v1/...`，不寫死任一 host:port，也未新增 CORS。`OpenApiEndpointTest` 新增斷言：servers 恰為 `/` 且文件不含 appointment-service／localhost:18080／localhost:8081，四支查詢端點仍在。驗證：`mvn test` 共 62（appointment 49）；重建後兩路 api-docs 的 servers 皆為 `/`，Gateway 與直連醫師查詢皆 200、排班 totalElements=10。
+
+### 下一步
+
+第三階段 B（掛號、取消、報到、完成）。開始前請先確認並 Git commit 本階段成果（本次未自行 commit／push）。

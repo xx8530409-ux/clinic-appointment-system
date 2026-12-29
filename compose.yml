@@ -145,7 +145,8 @@ services:
       PATIENT_SERVICE_URL: http://patient-service:8082
       HEALTH_AI_SERVICE_URL: http://health-ai-service:8083
     ports:
-      - "${API_GATEWAY_PORT:-8080}:8080"
+      # Host port 18080 avoids the course Keycloak container already using local 8080; container port stays 8080.
+      - "${API_GATEWAY_PORT:-18080}:8080"
     depends_on:
       appointment-service:
         condition: service_healthy
