@@ -107,4 +107,31 @@ public class ScheduleSlot extends BaseEntity {
     public Long getVersion() {
         return version;
     }
+
+    /**
+     * Reserves one seat. Throws if the slot is already full so callers can
+     * never over-reserve through this method; optimistic locking (@Version)
+     * additionally guards concurrent transactions.
+     */
+    public void reserve() {
+        if (reservedCount >= capacity) {
+            throw new IllegalStateException("schedule slot is full");
+        }
+        reservedCount++;
+    }
+
+    /**
+     * Releases one previously reserved seat.
+     *
+     * @return {@code true} if a seat was released; {@code false} when
+     *         {@code reservedCount} was already 0 (data anomaly — caller
+     *         should log a warning and keep the count at 0, never negative)
+     */
+    public boolean release() {
+        if (reservedCount <= 0) {
+            return false;
+        }
+        reservedCount--;
+        return true;
+    }
 }

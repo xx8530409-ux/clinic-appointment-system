@@ -14,7 +14,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** Verifies SpringDoc is wired (Boot 4.1.1 + SpringDoc 3.1.1) and documents the query endpoints. */
+/** Verifies SpringDoc is wired (Boot 4.1.1 + SpringDoc 3.1.1) and documents query (3A) and booking (3B) endpoints. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -31,6 +31,19 @@ class OpenApiEndpointTest {
                 .andExpect(jsonPath("$.paths['/api/v1/doctors'].get.summary").value("查詢醫師清單"))
                 .andExpect(jsonPath("$.paths['/api/v1/schedule-slots'].get.summary").value("查詢排班清單（分頁）"))
                 .andExpect(jsonPath("$.paths['/api/v1/schedule-slots/{id}'].get.summary").value("查詢單一排班時段"));
+    }
+
+    @Test
+    void apiDocsAreServedAndContainBookingEndpoints() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/appointments'].post.summary").value("建立預約"))
+                .andExpect(jsonPath("$.paths['/api/v1/appointments/me'].get.summary").value("查自己的預約"))
+                .andExpect(jsonPath("$.paths['/api/v1/appointments/{id}'].get.summary").value("查單一預約"))
+                .andExpect(jsonPath("$.paths['/api/v1/appointments/{id}/history'].get.summary").value("查預約狀態歷史"))
+                .andExpect(jsonPath("$.paths['/api/v1/appointments/{id}/cancel'].post.summary").value("取消預約"))
+                .andExpect(jsonPath("$.paths['/api/v1/appointments/{id}/check-in'].post.summary").value("櫃台報到"))
+                .andExpect(jsonPath("$.paths['/api/v1/appointments/{id}/complete'].post.summary").value("醫師完成看診"));
     }
 
     /**

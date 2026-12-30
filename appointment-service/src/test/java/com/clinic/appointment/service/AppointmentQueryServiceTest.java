@@ -18,6 +18,8 @@ import com.clinic.appointment.domain.ScheduleSlot;
 import com.clinic.appointment.domain.ScheduleSlotStatus;
 import com.clinic.appointment.dto.DoctorResponse;
 import com.clinic.appointment.dto.ScheduleSlotResponse;
+import com.clinic.appointment.repository.AppointmentHistoryRepository;
+import com.clinic.appointment.repository.AppointmentRepository;
 import com.clinic.appointment.repository.DepartmentRepository;
 import com.clinic.appointment.repository.DoctorRepository;
 import com.clinic.appointment.repository.ScheduleSlotRepository;
@@ -59,7 +61,9 @@ class AppointmentQueryServiceTest {
         doctorRepository = Mockito.mock(DoctorRepository.class);
         scheduleSlotRepository = Mockito.mock(ScheduleSlotRepository.class);
         service = new AppointmentQueryService(
-                departmentRepository, doctorRepository, scheduleSlotRepository, FIXED_CLOCK);
+                departmentRepository, doctorRepository, scheduleSlotRepository,
+                Mockito.mock(AppointmentRepository.class), Mockito.mock(AppointmentHistoryRepository.class),
+                FIXED_CLOCK);
     }
 
     @Test

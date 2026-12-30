@@ -7,7 +7,7 @@ import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** OpenAPI metadata for the appointment-service query APIs (stage 3A, read-only). */
+/** OpenAPI metadata for the query APIs (stage 3A) and patient booking APIs (stage 3B). */
 @Configuration
 public class OpenApiConfig {
 
@@ -23,6 +23,7 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("Appointment Service API")
                         .version("v1")
-                        .description("科別、醫師與排班時段唯讀查詢 API（第三階段 A）。掛號等寫入流程尚未實作。"));
+                        .description("科別、醫師與排班查詢 API（第三階段 A）與病人掛號流程（第三階段 B：建立、查詢、取消、報到、完成）。"
+                                + "病人身分目前以 X-Patient-Id 標頭臨時模擬（本機 Demo、非正式驗證），第五階段改由 Keycloak JWT 對應取得。"));
     }
 }

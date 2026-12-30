@@ -1,14 +1,21 @@
 package com.clinic.appointment.service;
 
 import com.clinic.appointment.api.BadRequestException;
+import com.clinic.appointment.api.ForbiddenException;
 import com.clinic.appointment.api.NotFoundException;
+import com.clinic.appointment.domain.Appointment;
+import com.clinic.appointment.domain.AppointmentStatus;
 import com.clinic.appointment.domain.ScheduleSlot;
 import com.clinic.appointment.domain.ScheduleSlotStatus;
+import com.clinic.appointment.dto.AppointmentHistoryResponse;
+import com.clinic.appointment.dto.AppointmentResponse;
 import com.clinic.appointment.dto.DepartmentResponse;
 import com.clinic.appointment.dto.DoctorResponse;
 import com.clinic.appointment.dto.ScheduleSlotResponse;
 import com.clinic.appointment.domain.Department;
 import com.clinic.appointment.domain.Doctor;
+import com.clinic.appointment.repository.AppointmentHistoryRepository;
+import com.clinic.appointment.repository.AppointmentRepository;
 import com.clinic.appointment.repository.DepartmentRepository;
 import com.clinic.appointment.repository.DoctorRepository;
 import com.clinic.appointment.repository.ScheduleSlotRepository;
@@ -31,10 +38,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Read-only query rules for departments, doctors and schedule slots.
+ * Read-only query rules: departments/doctors/schedule slots (stage 3A) and
+ * the patient's own appointments + history (stage 3B).
  * Controllers only bind parameters; all validation/filtering lives here.
  * "Now" always comes from the injected clinic {@link Clock} (Asia/Taipei),
  * never from the JVM default zone.
+ *
+ * <p>Stage-3B patient identity is the temporary {@code X-Patient-Id}
+ * header (local demo only, not real authentication; stage 5 must use the
+ * Keycloak JWT {@code sub} -&gt; Patient.keycloakSubject mapping). This
+ * service never trusts a client-supplied patientId from body/query and
+ * never crosses databases to patient-service.
  */
 @Service
 @Transactional(readOnly = true)
@@ -44,24 +58,37 @@ public class AppointmentQueryService {
 
     static final int MAX_PAGE_SIZE = 100;
 
-    /** Only these entity properties may be used for sorting; anything else is HTTP 400. */
+    /** Only these schedule-slot properties may be used for sorting; anything else is HTTP 400. */
     private static final Set<String> SORTABLE_FIELDS = Set.of("slotDate", "startTime", "endTime", "capacity", "id");
 
     private static final Sort DEFAULT_SORT = Sort.by(
             Sort.Order.asc("slotDate"), Sort.Order.asc("startTime"), Sort.Order.asc("id"));
 
+    /** Appointment sort whitelist for GET /appointments/me (stage 3B). */
+    private static final Set<String> APPOINTMENT_SORTABLE_FIELDS =
+            Set.of("bookedAt", "slotDateSnapshot", "startTimeSnapshot", "id");
+
+    private static final Sort APPOINTMENT_DEFAULT_SORT = Sort.by(
+            Sort.Order.asc("slotDateSnapshot"), Sort.Order.asc("startTimeSnapshot"), Sort.Order.asc("id"));
+
     private final DepartmentRepository departmentRepository;
     private final DoctorRepository doctorRepository;
     private final ScheduleSlotRepository scheduleSlotRepository;
+    private final AppointmentRepository appointmentRepository;
+    private final AppointmentHistoryRepository historyRepository;
     private final Clock clock;
 
     public AppointmentQueryService(DepartmentRepository departmentRepository,
                                    DoctorRepository doctorRepository,
                                    ScheduleSlotRepository scheduleSlotRepository,
+                                   AppointmentRepository appointmentRepository,
+                                   AppointmentHistoryRepository historyRepository,
                                    Clock clock) {
         this.departmentRepository = departmentRepository;
         this.doctorRepository = doctorRepository;
         this.scheduleSlotRepository = scheduleSlotRepository;
+        this.appointmentRepository = appointmentRepository;
+        this.historyRepository = historyRepository;
         this.clock = clock;
     }
 
@@ -124,6 +151,114 @@ public class AppointmentQueryService {
         ScheduleSlot slot = scheduleSlotRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("SCHEDULE_SLOT_NOT_FOUND", "排班時段不存在"));
         return toResponse(slot);
+    }
+
+    /**
+     * The patient's own appointments only (patientId from the header),
+     * optionally filtered by status. Invalid status/page/size -&gt; 400
+     * INVALID_PARAMETER; unsupported sort -&gt; 400 INVALID_SORT.
+     * Default sort: slotDateSnapshot, startTimeSnapshot, id ascending.
+     * Each row's slot is fetched via EntityGraph (no N+1).
+     */
+    public Page<AppointmentResponse> listMyAppointments(
+            Long patientId, String status, int page, int size, String sort) {
+        AppointmentStatus parsedStatus = parseStatus(status);
+        Pageable pageable = toAppointmentPageable(page, size, sort);
+        Page<Appointment> result = parsedStatus == null
+                ? appointmentRepository.findByPatientId(patientId, pageable)
+                : appointmentRepository.findByPatientIdAndStatus(patientId, parsedStatus, pageable);
+        return result.map(AppointmentResponse::from);
+    }
+
+    /**
+     * Single own appointment. Missing -&gt; 404 APPOINTMENT_NOT_FOUND;
+     * another patient's -&gt; 403 FORBIDDEN without any appointment content.
+     */
+    public AppointmentResponse getMyAppointment(Long patientId, Long appointmentId) {
+        return AppointmentResponse.from(requireOwnedAppointment(patientId, appointmentId));
+    }
+
+    /**
+     * Status history of an own appointment, oldest first
+     * (changedAt asc, id asc). Same 404/403 rules as the single query.
+     * Only history rows are loaded; no other appointment association is fetched.
+     */
+    public List<AppointmentHistoryResponse> listMyAppointmentHistory(Long patientId, Long appointmentId) {
+        requireOwnedAppointment(patientId, appointmentId);
+        return historyRepository.findByAppointmentIdOrderByChangedAtAscIdAsc(appointmentId).stream()
+                .map(history -> AppointmentHistoryResponse.from(history, appointmentId))
+                .toList();
+    }
+
+    private Appointment requireOwnedAppointment(Long patientId, Long appointmentId) {
+        Appointment appointment = appointmentRepository.findById(appointmentId)
+                .orElseThrow(() -> new NotFoundException("APPOINTMENT_NOT_FOUND", "預約不存在"));
+        if (!patientId.equals(appointment.getPatientId())) {
+            throw new ForbiddenException("FORBIDDEN", "無權存取此預約");
+        }
+        return appointment;
+    }
+
+    private AppointmentStatus parseStatus(String status) {
+        if (status == null || status.isBlank()) {
+            return null;
+        }
+        try {
+            return AppointmentStatus.valueOf(status.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            throw new BadRequestException("INVALID_PARAMETER",
+                    "status 只允許 BOOKED、CHECKED_IN、COMPLETED、CANCELLED");
+        }
+    }
+
+    private Pageable toAppointmentPageable(int page, int size, String sort) {
+        if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
+            throw new BadRequestException("INVALID_PARAMETER",
+                    "分頁參數不正確：page 須 >= 0、size 須介於 1 與 " + MAX_PAGE_SIZE + " 之間");
+        }
+        return PageRequest.of(page, size, parseAppointmentSort(sort));
+    }
+
+    /** Same format/rules as the slot sort, against the appointment whitelist. */
+    private Sort parseAppointmentSort(String sort) {
+        if (sort == null || sort.isBlank()) {
+            return APPOINTMENT_DEFAULT_SORT;
+        }
+        List<Sort.Order> orders = new ArrayList<>();
+        for (String clause : sort.split(";")) {
+            String trimmed = clause.trim();
+            if (trimmed.isEmpty()) {
+                throw invalidAppointmentSort();
+            }
+            String[] parts = trimmed.split(",", -1);
+            if (parts.length > 2) {
+                throw invalidAppointmentSort();
+            }
+            String field = parts[0].trim();
+            if (!APPOINTMENT_SORTABLE_FIELDS.contains(field)) {
+                throw invalidAppointmentSort();
+            }
+            Sort.Direction direction = Sort.Direction.ASC;
+            if (parts.length == 2) {
+                String dir = parts[1].trim().toLowerCase(Locale.ROOT);
+                if (dir.equals("desc")) {
+                    direction = Sort.Direction.DESC;
+                } else if (!dir.equals("asc")) {
+                    throw invalidAppointmentSort();
+                }
+            }
+            orders.add(new Sort.Order(direction, field));
+        }
+        if (orders.stream().noneMatch(order -> order.getProperty().equals("id"))) {
+            orders.add(Sort.Order.asc("id"));
+        }
+        return Sort.by(orders);
+    }
+
+    private BadRequestException invalidAppointmentSort() {
+        return new BadRequestException("INVALID_SORT",
+                "不支援的排序參數，僅允許欄位：bookedAt、slotDateSnapshot、startTimeSnapshot、id"
+                        + "，格式為 field[,asc|desc]，多欄位以 ; 分隔");
     }
 
     private ScheduleSlotResponse toResponse(ScheduleSlot slot) {

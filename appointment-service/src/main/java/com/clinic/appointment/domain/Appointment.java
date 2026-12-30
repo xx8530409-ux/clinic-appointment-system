@@ -127,4 +127,33 @@ public class Appointment extends BaseEntity {
     public Long getVersion() {
         return version;
     }
+
+    /**
+     * BOOKED -&gt; CANCELLED. Only BOOKED may be cancelled; any other
+     * transition is rejected here (the service layer maps it to
+     * HTTP 409 INVALID_APPOINTMENT_STATUS before calling this).
+     */
+    public void cancel(LocalDateTime cancelledAt) {
+        if (status != AppointmentStatus.BOOKED) {
+            throw new IllegalStateException("only BOOKED appointments can be cancelled");
+        }
+        this.status = AppointmentStatus.CANCELLED;
+        this.cancelledAt = cancelledAt;
+    }
+
+    /** BOOKED -&gt; CHECKED_IN (reception check-in). */
+    public void checkIn() {
+        if (status != AppointmentStatus.BOOKED) {
+            throw new IllegalStateException("only BOOKED appointments can be checked in");
+        }
+        this.status = AppointmentStatus.CHECKED_IN;
+    }
+
+    /** CHECKED_IN -&gt; COMPLETED (doctor completes the visit). */
+    public void complete() {
+        if (status != AppointmentStatus.CHECKED_IN) {
+            throw new IllegalStateException("only CHECKED_IN appointments can be completed");
+        }
+        this.status = AppointmentStatus.COMPLETED;
+    }
 }

@@ -126,6 +126,25 @@
 
 - **Swagger Execute server URL 修正**：先前 `OpenApiConfig` 未設 servers，SpringDoc 會依請求推導絕對 server URL；經 Gateway 開啟時推導出 Docker 內部主機 `http://appointment-service:8081`，瀏覽器 Execute 無法解析（Failed to fetch）。已在 OpenAPI 明確設定相對 server `/`，Swagger UI 以目前頁面來源組成請求：經 Gateway（18080）呼叫 `http://localhost:18080/api/v1/...`、直連呼叫 `http://localhost:8081/api/v1/...`，不寫死任一 host:port，也未新增 CORS。`OpenApiEndpointTest` 新增斷言：servers 恰為 `/` 且文件不含 appointment-service／localhost:18080／localhost:8081，四支查詢端點仍在。驗證：`mvn test` 共 62（appointment 49）；重建後兩路 api-docs 的 servers 皆為 `/`，Gateway 與直連醫師查詢皆 200、排班 totalElements=10。
 
+## 階段 ③B 病人掛號流程 — 已完成並驗證（2026-12-31，尚未 commit／push）
+
+### 已完成（僅 appointment-service 掛號流程）
+
+- 暫時病人身分：建立／查自己／查單筆／查歷史／取消皆以 `X-Patient-Id` 標頭（正整數）模擬已登入病人，缺少／格式錯誤／≤0 回 400 `INVALID_PARAMETER`；patientId 不接受 body／query 傳入。**這只是第三階段 B 的本機 Demo 暫時身分，不是正式驗證**；第五階段必須改由 Keycloak JWT 的 `sub` 對應 `Patient.keycloakSubject` 再取得 patientId，前端傳來的 patientId 不可信任。Code 註解、Swagger、README、本檔皆已明示；appointment-service 不跨庫查 patient-service、不建跨庫外鍵，也不驗證 patientId 是否存在於 `patient_db`（第五階段登入對應時處理）。
+- 端點（皆 `/api/v1` 經 Gateway、統一 `ApiResponse`）：`POST /appointments`（201，`@Valid` 只收 `scheduleSlotId`）、`GET /appointments/me`（status 白名單、page/size、sort 白名單 `bookedAt/slotDateSnapshot/startTimeSnapshot/id` 及分頁 metadata）、`GET /appointments/{id}`、`GET /appointments/{id}/history`（`changedAt,id` 升序）、`POST /appointments/{id}/cancel`（body 可省略）、`POST /appointments/{id}/check-in`、`POST /appointments/{id}/complete`（後兩者本階段不要求 Header、不驗角色，Swagger 已標明第五階段才限制 `RECEPTIONIST`／`DOCTOR`，第四／五階段再查負責醫師）。
+- 建立預約交易（同一交易：檢查→扣名額→建預約→建首筆歷史，任一步失敗全部 rollback）：順序為排班不存在 404 `SCHEDULE_SLOT_NOT_FOUND`、非 `OPEN`／醫師停用／科別停用 409 `SCHEDULE_SLOT_NOT_BOOKABLE`、開始時間 ≤ Asia/Taipei 現在 409 `SCHEDULE_SLOT_ALREADY_STARTED`、同病人同排班已有 `BOOKED`／`CHECKED_IN` 409 `DUPLICATE_APPOINTMENT`（已取消可重掛）、額滿 409 `SCHEDULE_SLOT_FULL`（不建預約／歷史、不改名額）；成功 `reservedCount+1`、狀態 `BOOKED`、保存科別／醫師／日期／起訖時間快照、`bookedAt` 與首筆歷史（`fromStatus=null`、`changedBy=PATIENT:{patientId}`）同用注入的 Asia/Taipei `Clock`。
+- 狀態機只允許 `BOOKED → CHECKED_IN → COMPLETED`、`BOOKED → CANCELLED`，其餘回 409 `INVALID_APPOINTMENT_STATUS`。取消同交易改狀態、寫 `cancelledAt`、`reservedCount-1`（已為 0 時維持 0 並 WARN，不假裝資料正常）、寫歷史 `changedBy=PATIENT:{patientId}`，重複取消不重複回補；報到歷史 `RECEPTIONIST`；完成歷史 `DOCTOR:{doctorId}`（doctorId 取自排班醫師）；`reason` 去前後空白、空白存 null、>500 字回 400。`ScheduleSlot.reserve()/release()` 與 `Appointment.cancel()/checkIn()/complete()` 保護名額與狀態（無任意 public setter）；建立／取消／報到／完成皆在 Service 交易邊界，Controller 只綁參數（含標頭解析）不含商規、DTO 不回傳 Entity；查自己／單筆以 EntityGraph 一次帶出 `scheduleSlot`、歷史只載歷史列（不逐筆載 Appointment 其他關聯）。
+- 例外：新增 `ForbiddenException`（403 `FORBIDDEN`，不回預約內容）與 `ConflictException`（409）；全域處理新增 403、409、缺少標頭 400 及樂觀鎖衝突（`ObjectOptimisticLockingFailureException`／`OptimisticLockException`）→ 409 `BOOKING_CONFLICT`，不回 500、不洩漏 SQL／stack trace。`400/403/404/409` 皆統一 `ApiResponse`（`success=false`、code、message）。本階段以既有 `@Version` 樂觀鎖為主，多人搶最後名額的併發測試與鎖定策略定案留待第四階段，本階段不宣稱已完成第四階段。
+- 未做：櫃台建立／調整排班、醫師查自己診次、櫃台當日報到清單（第三階段 C）、Keycloak／GitHub 登入、RabbitMQ、Spring AI、前端；報到／完成本階段未驗角色與負責醫師歸屬（第四／五階段）。
+
+### 已驗證
+
+- `mvn test`：BUILD SUCCESS，共 120 測試（appointment 107：命令服務單元 24、病人查詢單元 11、MockMvc 14、真實 JPA 整合 8、既有查詢／Repository／種子／OpenAPI 等 50；patient 11、gateway 1、health-ai 1），全 H2／mock、不依賴外部服務，時間測試用固定 Clock。新增內容涵蓋：建立成功快照／歷史／名額、404、不可掛號三態、已開始、額滿無副作用、重複掛號只扣一次、取消後重掛、DTO 與 `X-Patient-Id` 各種不合法值、本人清單／status／分頁／預設排序／非法參數、單筆與歷史的 403／404、取消回補與重複取消不回補、報到／完成歷史 `changedBy`、非法轉移、`reason` 500 字與空白 null、樂觀鎖 409 `BOOKING_CONFLICT` 無洩漏。
+- `docker compose up --build -d`（Gateway 預設 18080、容器內 8080，未覆寫 port）：8 容器 healthy，`http://localhost:18080/actuator/health` 為 UP。僅操作本專案 Compose（`down` 保留 Volume、未 `-v`），未動本機 8080 的課程 Keycloak。
+- 經 Gateway 驗證（`X-Patient-Id: 1`）：從排班清單選 `scheduleSlotId=35`（2026-12-31 09:00、capacity=10、reservedCount 0→建立後 1→取消後回到 0，remainingCount 10→9→10）建立預約 `appointmentId=1`（HTTP 201、`BOOKED`、內科／Demo Dr. Wang 快照正確），`/me` 查得到、`X-Patient-Id: 2` 查單筆回 403 且無預約內容；取消成功（`CANCELLED`、`cancelledAt` 有值、reason 以 shell 編碼相容的 ASCII `demo-cancel` 傳入，中文 reason 已由自動化測試覆蓋），重複取消回 409 且名額不變；歷史 2 筆（`BOOKED`／`CANCELLED`）順序正確。另建 `appointmentId=2`（`scheduleSlotId=32`，驗證前 reservedCount=0／remainingCount=10，驗證後 1／9）依序 check-in（`RECEPTIONIST`）、complete（`DOCTOR:1`）成功，3 筆歷史順序與 `changedBy` 正確；此筆已完成預約與名額保留在 Docker MySQL Volume（未刪資料、未 `down -v`），`appointmentId=1` 的已取消預約亦同。
+- Swagger：經 Gateway `http://localhost:18080/swagger-ui.html` 可開啟（200），OpenAPI `servers` 仍為相對路徑 `/`，未產生 Docker 內部主機名稱；文件含本階段 7 支掛號端點與暫時身分說明。
+- 驗證後已 `docker compose down`（保留 Volume，未 `-v`）。`docs/backlogs.md` 僅勾選第三階段 B 項目（掛號、查自己預約、取消回補、報到、完成、狀態機、寫入 DTO 與 `@Valid`、測試與 Swagger），第三階段 C 項目與第四階段併發／水平越權驗收未勾選。
+
 ### 下一步
 
-第三階段 B（掛號、取消、報到、完成）。開始前請先確認並 Git commit 本階段成果（本次未自行 commit／push）。
+第三階段 C（櫃台建立／調整排班、醫師診次清單、櫃台當日報到清單）。開始前請先確認並 Git commit 本階段成果（本次未自行 commit／push）。

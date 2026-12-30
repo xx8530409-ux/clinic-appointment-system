@@ -1,16 +1,16 @@
 # 診所預約與看診管理系統（Clinic Appointment Management System）
 
-診所預約與看診管理微服務後端。目前已完成第一階段微服務骨架、第二階段資料層，以及第三階段 A 的唯讀查詢 API（科別、醫師、排班清單與單一排班，含統一回應、DTO 與 Swagger UI），包含科別、醫師、排班、預約、病人與提醒紀錄的資料模型、Repository、測試與種子資料。
-掛號／取消／報到／完成等寫入業務 API（第三階段 B）、Keycloak 整合、RabbitMQ 消費與 Spring AI 功能將於後續階段完成（見 `docs/backlogs.md`）。
+診所預約與看診管理微服務後端。目前已完成第一階段微服務骨架、第二階段資料層、第三階段 A 的唯讀查詢 API（科別、醫師、排班清單與單一排班），以及第三階段 B 的病人掛號流程（建立預約、查自己的預約與歷史、取消並回補名額、櫃台報到、醫師完成看診，含統一回應、DTO、`@Valid` 與 Swagger UI），包含科別、醫師、排班、預約、病人與提醒紀錄的資料模型、Repository、測試與種子資料。
+櫃台建立／調整排班、醫師診次清單與櫃台當日報到清單（第三階段 C）、Keycloak 整合、RabbitMQ 消費與 Spring AI 功能將於後續階段完成（見 `docs/backlogs.md`）。
 
 ## 系統架構
 
 目前狀態：
 
-- 第一階段微服務骨架、第二階段資料層與第三階段 A 查詢 API 已完成。
-- 實線代表目前已完成的骨架／資料層／查詢 API 連接。
+- 第一階段微服務骨架、第二階段資料層、第三階段 A 查詢 API 與第三階段 B 掛號流程已完成。
+- 實線代表目前已完成的骨架／資料層／查詢 API 與病人掛號流程連接。
 - 虛線代表後續階段才接入的 Keycloak、RabbitMQ、Chroma 與 Spring AI。
-- 掛號等寫入業務 API、登入、提醒消費與 AI 功能尚未完成，圖中虛線僅為後續階段的規劃連接，未寫成已完成。
+- 登入、提醒消費與 AI 功能尚未完成，圖中虛線僅為後續階段的規劃連接，未寫成已完成。
 
 ```mermaid
 flowchart LR
@@ -86,6 +86,33 @@ docker compose up --build -d
 - `GET /api/v1/schedule-slots/{id}`：單一排班時段。
 
 Swagger UI：appointment-service 直連 `http://localhost:8081/swagger-ui.html`，或經 API Gateway `http://localhost:18080/swagger-ui.html`。本機 8080 由課程既有的 Keycloak 容器使用，因此本專案 Gateway 預設對外埠為 18080（容器內仍為 8080），可在 `.env` 以 `API_GATEWAY_PORT` 調整。
+
+## 病人掛號流程（第三階段 B，已完成）
+
+> **暫時病人身分警告：** Keycloak 尚未接入（第五階段）。本階段需要病人身分的端點一律以 HTTP Header `X-Patient-Id` 臨時模擬已登入病人（例如 `X-Patient-Id: 1`，必須為正整數）——**這只是第三階段 B 的本機 Demo 暫時身分，不是正式驗證**。第五階段必須改由 Keycloak JWT 的 `sub` 對應 `Patient.keycloakSubject`，再取得 patientId；前端傳來的 patientId（body／query）不可信任，本階段不接受也不使用。本階段不跨資料庫查 patient-service、不驗證 patientId 是否存在於 `patient_db`（第五階段登入對應時處理），appointment-service 也不建立跨庫外鍵。
+
+端點（皆 `/api/v1`，經 Gateway，統一回應格式）：
+
+- `POST /api/v1/appointments`（Header `X-Patient-Id`）：對指定排班掛號，body 只需 `{"scheduleSlotId": 1}`，成功回 HTTP 201。排班不存在 404；非 `OPEN`／醫師或科別停用、已開始、重複掛號（同病人同排班已有 `BOOKED`／`CHECKED_IN`）、額滿皆回 409（錯誤碼分別為 `SCHEDULE_SLOT_NOT_BOOKABLE`、`SCHEDULE_SLOT_ALREADY_STARTED`、`DUPLICATE_APPOINTMENT`、`SCHEDULE_SLOT_FULL`）；併發衝突回 409 `BOOKING_CONFLICT`。掛號在同一交易內扣名額、建立預約（含科別/醫師/日期時間快照）與第一筆歷史（`fromStatus=null`、`changedBy=PATIENT:{patientId}`）。
+- `GET /api/v1/appointments/me?status=&page=&size=&sort=`（Header `X-Patient-Id`）：只回本人預約；`status` 可省略，只允許 `BOOKED`／`CHECKED_IN`／`COMPLETED`／`CANCELLED`；`page` 從 0 開始、`size` 預設 20 最大 100；`sort` 只允許 `bookedAt`、`slotDateSnapshot`、`startTimeSnapshot`、`id`（格式 `field[,asc|desc]`、`​;` 分隔多欄位），預設依 `slotDateSnapshot、startTimeSnapshot、id` 升序。
+- `GET /api/v1/appointments/{id}`（Header `X-Patient-Id`）：查單一本人預約；不存在 404 `APPOINTMENT_NOT_FOUND`，不是本人回 403 `FORBIDDEN` 且不回傳內容。
+- `GET /api/v1/appointments/{id}/history`（Header `X-Patient-Id`）：依 `changedAt、id` 由舊到新回傳狀態歷史；不存在 404、不是本人 403。
+- `POST /api/v1/appointments/{id}/cancel`（Header `X-Patient-Id`，body 可省略或 `{"reason": "臨時有事"}`）：只有本人且 `BOOKED` 可取消；成功改 `CANCELLED`、寫 `cancelledAt`、排班名額回補 1 並寫歷史（`changedBy=PATIENT:{patientId}`）；不是本人 403；重複取消／已報到／已完成回 409 `INVALID_APPOINTMENT_STATUS` 且不重複回補名額。
+- `POST /api/v1/appointments/{id}/check-in`（body 可省略或含 `reason`）：櫃台報到，`BOOKED → CHECKED_IN`，歷史 `changedBy=RECEPTIONIST`；其餘狀態回 409。本階段尚未接角色權限、不要求 Header，**第五階段才限制 RECEPTIONIST**。
+- `POST /api/v1/appointments/{id}/complete`（body 可省略或含 `reason`）：醫師完成，`CHECKED_IN → COMPLETED`，歷史 `changedBy=DOCTOR:{doctorId}`（doctorId 取自預約排班的醫師）；其餘狀態回 409。本階段尚未接角色權限、不要求 Header，**第五階段才限制 DOCTOR，第四／五階段再檢查是否為負責醫師**。
+
+狀態只允許 `BOOKED → CHECKED_IN → COMPLETED` 與 `BOOKED → CANCELLED`，其他轉移一律回 HTTP 409 `INVALID_APPOINTMENT_STATUS`；`reason` 去除前後空白、空白視為未填（null），超過 500 字回 HTTP 400。名額由排班 `reservedCount`／`capacity` 與 `@Version` 樂觀鎖保護（樂觀鎖衝突回 409 `BOOKING_CONFLICT`）；多人搶最後名額的併發測試與鎖定定案留待第四階段。
+
+範例（經 Gateway）：
+
+```bash
+curl -i -X POST http://localhost:18080/api/v1/appointments \
+  -H "X-Patient-Id: 1" -H "Content-Type: application/json" \
+  -d '{"scheduleSlotId": 1}'
+curl http://localhost:18080/api/v1/appointments/me -H "X-Patient-Id: 1"
+curl -X POST http://localhost:18080/api/v1/appointments/1/cancel \
+  -H "X-Patient-Id: 1" -H "Content-Type: application/json" -d '{"reason":"臨時有事"}'
+```
 
 ## 種子資料（local／docker，冪等）
 
